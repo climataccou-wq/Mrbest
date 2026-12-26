@@ -1,0 +1,54 @@
+name: build mod from zip
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Распаковать ZIP
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -ne 1 ]; then
+            echo "::error::В корне репозитория должен лежать ровно один ZIP, найдено: ${#zips[@]}"
+            exit 1
+          fi
+          unzip -q "${zips[0]}" -d mod
+          if [ ! -f mod/build.gradle ]; then
+            echo "::error::В ZIP нет build.gradle в корне"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Собрать мод
+        working-directory: mod
+        run: |
+          set -o pipefail
+          gradle build --stacktrace 2>&1 | tee ../build-log.txt
+
+      - name: Отдать готовый jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrbeastmod
+          path: mod/build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Отдать лог, если сборка упала
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-log.txt
+          if-no-files-found: ignore
